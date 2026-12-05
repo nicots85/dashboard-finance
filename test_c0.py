@@ -297,8 +297,8 @@ class ProtectionTests(unittest.TestCase):
         self.assertIsNone(z["z_atr"])
         self.assertEqual(reg["direction"], compute_market_regime_history(df).direction.iloc[-1])
 
-    def test_fetch_ohlcv_ventana_nocturna_devuelve_vacio_sin_error(self):
-        adapter = YahooAdapter()
+    def test_fetch_ohlcv_error_real_de_yahoo_se_propaga(self):
+        adapter = YahooAdapter(max_retries=1, retry_delay=0)
         since = pd.Timestamp("2026-10-21 02:43", tz="UTC")
 
         def boom(*args, **kwargs):
@@ -306,14 +306,12 @@ class ProtectionTests(unittest.TestCase):
 
         with patch("src.data.yahoo_adapter.yf.Ticker") as ticker:
             ticker.return_value.history.side_effect = boom
-            df = adapter.fetch_ohlcv("GC=F", "1m", since=since)
+            with self.assertRaises(RuntimeError):
+                adapter.fetch_ohlcv("GC=F", "1m", since=since)
 
-        self.assertTrue(df.empty)
-        self.assertEqual(list(df.columns), ["timestamp", "open", "high", "low", "close", "volume"])
-
-    def test_update_market_asset_ventana_nocturna_no_genera_error(self):
+    def test_update_market_asset_error_real_no_se_disfraza_de_sin_datos(self):
         self.db.save_candles(fixture(3, start="2026-10-20", freq="min"), "GC=F", "1m", "yahoo")
-        adapter = YahooAdapter()
+        adapter = YahooAdapter(max_retries=1, retry_delay=0)
 
         def boom(*args, **kwargs):
             raise RuntimeError("Invalid input - start date cannot be after end date.")
@@ -323,8 +321,7 @@ class ProtectionTests(unittest.TestCase):
             res = update_market_asset(adapter, self.db, "GC=F", ["1m"])
 
         self.assertEqual(len(res), 1)
-        self.assertTrue(res[0]["status"].startswith("Sin datos nuevos"), res[0])
-        self.assertFalse(res[0]["status"].startswith("ERROR"))
+        self.assertTrue(res[0]["status"].startswith("ERROR"), res[0])
 
 
 if __name__ == "__main__":

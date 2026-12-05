@@ -7,7 +7,7 @@ conversión horaria UTC y reintentos ante fallas transitorias.
 import time
 import logging
 from typing import Optional
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import pandas as pd
 import yfinance as yf
 from src.data.base_adapter import BaseAdapter
@@ -82,13 +82,16 @@ class YahooAdapter(BaseAdapter):
             if timeframe in ["1m", "5m", "15m", "1h", "4h"]:
                 start_dt = earliest_allowed
 
-        # Sin datos nuevos: si la última fecha conocida ya es "hoy" o
-        # posterior en UTC, no hay nada descargable. Esto también cubre
-        # el caso en que yfinance toma el fin del rango en horario del
-        # mercado y lo interpreta como UTC (inicio después del fin en la
-        # ventana nocturna).
+        # Sin datos nuevos: si la última fecha conocida ya es posterior
+        # a la hora actual en UTC, no hay nada descargable.
         if start_dt is not None and start_dt >= now_utc:
             return pd.DataFrame(columns=["timestamp", "open", "high", "low", "close", "volume"])
+
+        # Fin explícito en UTC con un día de margen: evita que yfinance use
+        # su propio "today" en horario de mercado (NY) como fin implícito,
+        # lo que en la ventana 00:00–02:00 UTC haría que start > end y
+        # devolviera vacío silenciosamente aunque haya datos.
+        end_str = (now_utc + timedelta(days=1)).strftime("%Y-%m-%d")
 
         ticker = yf.Ticker(symbol)
         raw_df = pd.DataFrame()
@@ -96,11 +99,11 @@ class YahooAdapter(BaseAdapter):
         for attempt in range(1, self.max_retries + 1):
             try:
                 if start_dt is not None:
-                    # En intradía agregamos un margen hacia atrás para no perder la vela en curso
                     start_str = start_dt.strftime("%Y-%m-%d")
                     raw_df = ticker.history(
                         interval=yf_interval,
                         start=start_str,
+                        end=end_str,
                         auto_adjust=False,
                         raise_errors=True,
                     )
@@ -115,10 +118,9 @@ class YahooAdapter(BaseAdapter):
             except Exception as e:
                 logger.warning(f"Intento {attempt}/{self.max_retries} falló para {symbol} ({timeframe}): {e}")
                 if attempt == self.max_retries:
-                    if "start date cannot be after end date" in str(e).lower():
-                        # Ventana nocturna de Yahoo: el inicio del rango queda
-                        # después del fin; no hay datos nuevos, no es un error.
-                        return pd.DataFrame(columns=["timestamp", "open", "high", "low", "close", "volume"])
+                    # Con start < now y end = mañana, el rango nunca queda
+                    # invertido. Si Yahoo igual falla, es un error real: no se
+                    # disfraza de «sin datos nuevos».
                     raise
                 time.sleep(self.retry_delay * attempt)
 
