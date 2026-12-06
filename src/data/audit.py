@@ -103,6 +103,13 @@ def recent_gaps(df, symbol, timeframe, source):
 
 def initialize_audit(conn):
     conn.execute("CREATE TABLE IF NOT EXISTS audit_schema (version INTEGER PRIMARY KEY)")
+    # Se crea también en bases ya inicializadas (no depende de la versión).
+    conn.execute("""CREATE TABLE IF NOT EXISTS source_gaps (
+        id INTEGER PRIMARY KEY, asset TEXT NOT NULL, timeframe TEXT NOT NULL,
+        gap_start TEXT NOT NULL, gap_end TEXT NOT NULL, reason TEXT NOT NULL,
+        first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
+        UNIQUE(asset, timeframe, gap_start, gap_end))""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_source_gaps_asset ON source_gaps(asset, timeframe)")
     if conn.execute("SELECT 1 FROM audit_schema WHERE version=1").fetchone():
         return
     conn.executescript("""
@@ -206,6 +213,19 @@ class DataAuditMixin:
         with self._get_connection() as conn:
             conn.row_factory = __import__('sqlite3').Row
             return [dict(row) for row in conn.execute("SELECT * FROM data_notices" + where + " ORDER BY last_seen DESC")]
+
+    def record_source_gap(self, asset, timeframe, gap_start, gap_end, reason):
+        """Hueco que la fuente ya no puede recuperar; se conserva para siempre."""
+        now = stamp()
+        with self._get_connection() as conn:
+            conn.execute("""INSERT INTO source_gaps(asset,timeframe,gap_start,gap_end,reason,first_seen,last_seen)
+                VALUES (?,?,?,?,?,?,?) ON CONFLICT(asset,timeframe,gap_start,gap_end)
+                DO UPDATE SET last_seen=excluded.last_seen""", (asset, timeframe, str(gap_start), str(gap_end), reason, now, now))
+
+    def get_source_gaps(self):
+        with self._get_connection() as conn:
+            conn.row_factory = __import__('sqlite3').Row
+            return [dict(row) for row in conn.execute("SELECT * FROM source_gaps ORDER BY asset,timeframe,gap_start")]
 
     def data_signature(self):
         with self._get_connection() as conn:

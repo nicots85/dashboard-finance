@@ -923,6 +923,15 @@ def render_section_pilot(db_path, legacy_render, section="indices"):
         for n in notices:
             if n["asset"] in wanted:
                 st.write(f"{asset_label(n['asset'])}: {n['message']}")
+        gaps = DatabaseManager(db_path).get_source_gaps()
+        section_gaps = [g for g in gaps if g["asset"] in wanted]
+        if section_gaps:
+            st.write("Huecos irrecuperables por límite de la fuente (no son errores; no se inventaron velas):")
+            st.dataframe(pd.DataFrame([{
+                "Activo": asset_label(g["asset"]),
+                "Escala": TF_LABELS.get(g["timeframe"], g["timeframe"]),
+                "Desde": g["gap_start"], "Hasta": g["gap_end"], "Motivo": g["reason"],
+            } for g in section_gaps]), hide_index=True, width="stretch")
     with st.expander("Cómo leer esto"):
         notes = pilot.get("reading_notes", "Primero mirá si varios índices y escalas coinciden. La fuerza relativa compara rendimientos; estar lejos de una media no equivale a ser más fuerte. Las bandas de sesión describen distancia, no aseguran reversión. Revisá fechas, fuente y velas abiertas antes de comparar con tu plataforma.")
         if pilot.get("cointegration", {}).get("primary_window"):

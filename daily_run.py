@@ -34,6 +34,8 @@ def clasificar(result, paso):
     insuficientes; eso es una nota conocida, no un fallo del panel.
     """
     if result.returncode == 0:
+        if "Nota conocida:" in (result.stdout or ""):
+            return None, f"{paso}: avisos de límite de la fuente (nota conocida); hueco irrecuperable registrado"
         return None, None
     salida = (result.stdout or "") + (result.stderr or "")
     if paso == "run_calc" and "requieren atención" in (result.stdout or "") and "Traceback" not in salida:

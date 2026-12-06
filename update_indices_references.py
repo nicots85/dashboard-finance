@@ -39,7 +39,11 @@ def main():
     rows = update_references(args.db, args.tf.split(","))
     for row in rows:
         print(f"{row['symbol']} {row['tf']}: {row['count']} velas · {row['min_date']} → {row['max_date']} · {row['status']}")
-    return 1 if any(r["status"].startswith(("ERROR", "PARCIAL")) for r in rows) else 0
+    errores = [r for r in rows if r["status"].startswith("ERROR")]
+    parciales = [r for r in rows if r["status"].startswith("PARCIAL")]
+    if parciales and not errores:
+        print(f" • Nota conocida: {len(parciales)} series con aviso de límite de la fuente (hueco irrecuperable registrado); no es un error.")
+    return 1 if errores else 0
 
 
 if __name__ == "__main__":

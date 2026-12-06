@@ -88,6 +88,10 @@ def update_market_asset(
             for notice in notices:
                 db.record_data_notice(symbol, tf, notice["kind"], notice["message"])
                 logger.warning(f"   ⚠️ {notice['message']}")
+            if any(n["kind"] == "download_limit" for n in notices) and last_ts is not None and df is not None and not df.empty:
+                # El tramo entre lo guardado y lo nuevo ya no existe en la
+                # fuente: queda registrado como hueco irrecuperable.
+                db.record_source_gap(symbol, tf, last_ts, df["timestamp"].min(), "irrecuperable por límite de la fuente")
 
             if df is None or df.empty:
                 # Si no vinieron datos nuevos pero ya había datos en BD
@@ -362,7 +366,11 @@ def main():
 
     # Imprimir tabla resumen final
     print_summary_table(all_results)
-    return 1 if any(r["status"].startswith(("ERROR", "PARCIAL")) for r in all_results) else 0
+    errores = [r for r in all_results if r["status"].startswith("ERROR")]
+    parciales = [r for r in all_results if r["status"].startswith("PARCIAL")]
+    if parciales and not errores:
+        print(f" • Nota conocida: {len(parciales)} series con aviso de límite de la fuente (hueco irrecuperable registrado); no es un error.")
+    return 1 if errores else 0
 
 
 if __name__ == "__main__":

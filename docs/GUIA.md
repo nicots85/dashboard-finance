@@ -288,3 +288,115 @@ Los tiempos estimados pueden variar con el ancho de banda y la cantidad
 de horas nuevas a descargar. Las terminales muestran cuándo empezó y
 terminó cada paso, así que cualquier cifra se puede medir con el
 cronómetro del reloj.
+
+---
+
+## 8. Copia semanal fuera de la Mac (nube o disco externo)
+
+Las copias de `backups/` viven en la misma Mac que la base: si la Mac falla,
+se pierden las dos. Una vez por semana alcanza con copiar **el ZIP más
+reciente** a una carpeta en la nube (iCloud Drive, Google Drive, OneDrive,
+Dropbox) o a un disco externo. Es un solo archivo de ~160 MB.
+
+**No sincronizar nunca la base abierta** (`finance.db` o sus archivos `-wal`
+y `-shm`): solo el ZIP terminado y verificado.
+
+### En la Mac
+
+1. Abrí Terminal y entrá al proyecto:
+
+```bash
+cd "$HOME/Documents/productos ia/Dashboard Financiero"
+```
+
+2. Elegí el destino. Por ejemplo, una carpeta dentro de iCloud Drive:
+
+```bash
+DESTINO="$HOME/Library/Mobile Documents/com~apple~CloudDocs/respaldos-dashboard"
+mkdir -p "$DESTINO"
+```
+
+   Para un disco externo, en lugar de esa línea:
+
+```bash
+DESTINO="/Volumes/NOMBRE_DEL_DISCO/respaldos-dashboard"
+mkdir -p "$DESTINO"
+```
+
+3. Copiá el ZIP más reciente y comprobá que llegó completo:
+
+```bash
+ULTIMO=$(ls -t backups/daily/finance_*.zip | head -1)
+cp -p "$ULTIMO" "$DESTINO/"
+shasum -a 256 "$ULTIMO" "$DESTINO/$(basename "$ULTIMO")"
+```
+
+   Las dos líneas de `shasum` deben tener el **mismo número**.
+
+### En la PC con Windows
+
+1. Abrí PowerShell y entrá al proyecto:
+
+```powershell
+cd "$env:USERPROFILE\Documents\productos ia\Dashboard Financiero"
+```
+
+2. Copiá el ZIP más reciente a una carpeta de OneDrive (o al disco externo):
+
+```powershell
+$DESTINO = "$env:USERPROFILE\OneDrive\respaldos-dashboard"
+New-Item -ItemType Directory -Force $DESTINO | Out-Null
+$ULTIMO = Get-ChildItem backups\daily\finance_*.zip | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+Copy-Item $ULTIMO.FullName $DESTINO
+Get-FileHash $ULTIMO.FullName
+Get-FileHash "$DESTINO\$($ULTIMO.Name)"
+```
+
+   Los dos `Hash` deben ser **iguales**.
+
+### Cómo restaurar desde esa copia
+
+1. Cerrá la app (Control + C en su terminal) y desactivá la tarea diaria
+   mientras dure la restauración.
+2. Traé el ZIP de vuelta a la máquina (descargarlo de la nube o conectar el
+   disco externo). Anotá su ruta.
+3. Probá primero la restauración en un destino nuevo, que no toca la base real:
+
+```bash
+python restore_data.py "ruta/al/finance_....zip" --destino data/restauracion_prueba.db
+```
+
+4. Si la prueba dice que está bien, restaurá el **mismo archivo** sobre la base real:
+
+```bash
+python restore_data.py "ruta/al/finance_....zip" --destino data/finance.db --reemplazar
+```
+
+   La herramienta verifica el ZIP, su comprobante, la integridad de SQLite, las
+   cantidades de todas las tablas y la fecha del último dato. Si algo falla, no
+   reemplaza nada. La base anterior queda guardada en `backups/before_restore/`.
+
+5. Recalculá y volvé a abrir la app:
+
+```bash
+python run_calc.py
+streamlit run app/main.py
+```
+
+6. Reactivá la tarea diaria cuando termines.
+
+En Windows, los mismos pasos con `.venv\Scripts\python.exe` en lugar de `python`.
+
+### ¿Conviene automatizar esta copia?
+
+Sí, la **copia** conviene automatizarla; la **restauración** no.
+
+- Copia automática (recomendado): una tarea semanal que copie el ZIP más
+  reciente a la carpeta de la nube. Es inocua: si el destino no está montado,
+  no hace nada y se reintenta la semana siguiente. En Mac se puede agregar un
+  `launchd` semanal (o un paso más a la tarea diaria de las 21:15); en Windows,
+  una tarea semanal en el Programador de tareas. Son pocos minutos de trabajo y
+  evita olvidarse.
+- Restauración automática (no recomendado): reemplaza la base y necesita que
+  alguien decida cuándo. Es un paso manual y verificado, de diez minutos y
+  pocas veces al año.

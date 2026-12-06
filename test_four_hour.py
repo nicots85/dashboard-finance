@@ -183,7 +183,9 @@ class FourHourTests(unittest.TestCase):
             run.return_value.returncode = 0
             self.assertEqual(daily_main(), 0)
             self.assertEqual(daily_main(), 0)
-            self.assertEqual(run.call_count, 3)
+            self.assertEqual(run.call_count, 4)
+            pasos = [str(call.args[0][1]).rsplit("/", 1)[-1] for call in run.call_args_list]
+            self.assertEqual(pasos, ["backup_data.py", "update_data.py", "update_indices_references.py", "run_calc.py"])
             snapshot.assert_called_once()
             self.assertTrue(snapshot.call_args.kwargs["late"])
 
