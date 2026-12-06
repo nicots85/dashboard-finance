@@ -118,6 +118,31 @@ class TestYahooEndRange(unittest.TestCase):
                 )
             self.assertIn("start date cannot be after end date", str(ctx.exception))
 
+    def test_stale_since_is_clamped_to_yahoo_retention(self):
+        """Una serie vieja vuelve a pedir solo los últimos días disponibles.
+
+        Caso real: NQ=F 1m guardado en octubre. El pedido no puede empezar en
+        octubre porque Yahoo ya no conserva ese 1m; debe empezar en el límite
+        de retención (1m: 7 días; 5m/15m: 59; 1h/4h: 729) y guardar lo reciente.
+        """
+        fake_now = datetime(2026, 12, 5, 20, 0, tzinfo=timezone.utc)
+        limits = {"1m": 7, "5m": 59, "15m": 59, "1h": 729, "4h": 729}
+        for timeframe, days in limits.items():
+            with self.subTest(timeframe=timeframe):
+                stale = pd.Timestamp(fake_now) - pd.Timedelta(days=days + 30)
+                captured, result = self._run_fetch(
+                    "NQ=F", timeframe, stale.isoformat(),
+                    "2026-12-05 19:59:00+00:00", fake_now,
+                )
+                expected = (fake_now - timedelta(days=days)).strftime("%Y-%m-%d")
+                self.assertEqual(
+                    captured["start"], expected,
+                    f"El pedido de {timeframe} debe empezar en el límite de Yahoo.",
+                )
+                self.assertFalse(
+                    result.empty, f"Las velas recientes de {timeframe} deben conservarse."
+                )
+
     def test_no_request_when_last_ts_after_now(self):
         """Si last_ts >= now_utc el adapter retorna vacío sin llamar a Yahoo."""
         fake_now = datetime(2026, 10, 23, 0, 15, tzinfo=timezone.utc)

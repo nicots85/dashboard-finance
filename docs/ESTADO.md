@@ -27,6 +27,12 @@ QUÉ TIENE
   dispersión persistente y posible evento corporativo.
 - Historial: fotos versionadas de lo que decía el tablero, con estados
   ok / completa (con notas) / parcial.
+- Correcciones del 5/12: rango nocturno de Yahoo (fin explícito en UTC) y
+  reintentos de FRED ante respuesta vacía; las referencias del piloto
+  (NQ=F, ES=F, YM=F, QQQ, SPY, DIA, IWM) ahora se actualizan en la
+  corrida diaria. Commit 9392e7a y el siguiente.
+- Tarea diaria de las 21:15 (Buenos Aires) instalada en esta Mac vía
+  launchd el 5/12.
 - Copias de seguridad comprimidas de la base (restaurar con
   restore_data.py). Guías: docs/GUIA.md y docs/INSTALACION_WINDOWS.md.
 
@@ -34,6 +40,12 @@ LIMITACIONES
 - Yahoo da poca historia intradía (1m ~7 días, 5m y 15m ~60 días, 1h
   ~2 años). La base acumula lo que ya se descargó; no se puede volver
   a bajar.
+- Hueco de 1m de Yahoo: entre el 20/21 de octubre y el 29/30 de
+  noviembre de 2026 no hay velas de 1m (Yahoo guarda ~30 días y no se
+  puede recuperar). No se inventaron velas: 0 dentro del tramo. El
+  gráfico de 1m lo avisa como hueco con mercado abierto si el rango
+  visible lo incluye, y el VWAP muestra «VWAP parcial» si el rango
+  empieza dentro del hueco. 5m, 15m, 1h, 4h y 1D sí cubren el tramo.
 - Futuros continuos: no se verificó cómo Yahoo ajusta los cambios de
   contrato. El VWAP con velas es una aproximación. El platino diario no
   tiene VWAP. FRED tiene rezago.
@@ -42,7 +54,6 @@ LIMITACIONES
   rápidas está en pausa (paridad con 1.434 diferencias).
 
 PENDIENTE DEL USUARIO
-- Instalar la tarea diaria de las 21:15 (install_daily_backup.py).
 - Probar la PC con Windows.
 - Confirmar la sesión de VWAP, las horas de las velas de 4h de
   PrimeXBT y la comparación NQ=F contra USTEC.

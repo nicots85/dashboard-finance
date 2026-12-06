@@ -75,6 +75,9 @@ def main():
     steps = [
         [sys.executable, str(ROOT / "backup_data.py"), "--db", args.db],
         [sys.executable, str(ROOT / "update_data.py"), "--db", args.db],
+        # Las referencias del piloto (NQ=F, ES=F, YM=F, QQQ, SPY, DIA, IWM)
+        # no están en assets.yaml: sin este paso quedaban congeladas.
+        [sys.executable, str(ROOT / "update_indices_references.py"), "--db", args.db],
         [sys.executable, str(ROOT / "run_calc.py"), "--db", args.db],
     ]
     for cmd in steps:

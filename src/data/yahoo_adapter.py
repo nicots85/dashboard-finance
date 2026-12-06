@@ -72,12 +72,16 @@ class YahooAdapter(BaseAdapter):
                 start_dt = start_dt.tz_localize("UTC")
             else:
                 start_dt = start_dt.tz_convert("UTC")
-            # Respetar límite máximo de la API de Yahoo
+            # El pedido nunca puede empezar antes del límite de retención de
+            # Yahoo: si la última vela guardada es más antigua, se piden solo
+            # los últimos días disponibles (y se avisa del tramo perdido).
+            # Así una serie vieja (por ejemplo NQ=F 1m de octubre) vuelve a
+            # avanzar con lo reciente en vez de quedarse congelada.
             if start_dt < earliest_allowed:
                 notices.append({"kind": "download_limit", "message":
                     f"Yahoo solo permite recuperar aproximadamente {max_lookback_days} días en {timeframe}. "
                     f"La actualización de {symbol} pidió desde {start_dt.isoformat()}; el tramo anterior a {earliest_allowed.isoformat()} no se pudo recuperar. Las velas guardadas se conservan."})
-                start_dt = earliest_allowed
+            start_dt = max(start_dt, earliest_allowed)
         else:
             if timeframe in ["1m", "5m", "15m", "1h", "4h"]:
                 start_dt = earliest_allowed
